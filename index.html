@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Mi Duoc UC — Portal Unificado</title>
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- React + ReactDOM (UMD) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+  <!-- Babel Standalone (transpila JSX en el navegador) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #root { height: 100%; }
+    body {
+      font-family: 'Sora', sans-serif;
+      background: #F6F8FB;
+      -webkit-font-smoothing: antialiased;
+    }
+    input::placeholder { color: rgba(255,255,255,0.35); }
+    input:focus { outline: none; }
+    button { font-family: 'Sora', sans-serif; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #D4DCE8; border-radius: 4px; }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .screen-enter { animation: fadeIn 0.22s ease both; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef, useEffect } = React;
+
+    /* ── DESIGN TOKENS ─────────────────────────────────────── */
+    const C = {
+      navy:        "#0B1F3A",
+      navyMid:     "#12306B",
+      navyLight:   "#1A4BA0",
+      accent:      "#F5C518",
+      accentDark:  "#C8A010",
+      white:       "#FFFFFF",
+      offWhite:    "#F6F8FB",
+      surface:     "#EEF2F8",
+      border:      "#D4DCE8",
+      textPri:     "#0B1F3A",
+      textSec:     "#5A6E88",
+      textMut:     "#8FA0B4",
+      success:     "#1D7A4F",
+      successBg:   "#E4F5ED",
+      warning:     "#B05C00",
+      warningBg:   "#FEF3E2",
+      danger:      "#C0392B",
+      dangerBg:    "#FDECEB",
+      info:        "#1A4BA0",
+      infoBg:      "#E6EEF9",
+    };
+
+    /* ── SHARED COMPONENTS ─────────────────────────────────── */
+
+    function Badge({ color = "info", children }) {
+      const map = {
+        info:    { bg: C.infoBg,    text: C.info    },
+        success: { bg: C.successBg, text: C.success  },
+        warning: { bg: C.warningBg, text: C.warning  },
+        danger:  { bg: C.dangerBg,  text: C.danger   },
+        accent:  { bg: "#FEF9E7",   text: C.accentDark },
+        navy:    { bg: C.navyMid,   text: C.white    },
+      };
+      const s = map[color] || map.info;
+      return (
+        <span style={{
+          display: "inline-block", padding: "2px 10px", borderRadius: 20,
+          fontSize: 11, fontWeight: 700, letterSpacing: 0.3,
+          background: s.bg, color: s.text, whiteSpace: "nowrap",
+        }}>{children}</span>
+      );
+    }
+
+    function Card({ children, style = {}, onClick }) {
+      return (
+        <div onClick={onClick} style={{
+          background: C.white, border: `1px solid ${C.border}`,
+          borderRadius: 14, padding: "16px 18px",
+          cursor: onClick ? "pointer" : "default",
+          transition: "box-shadow 0.15s",
+          ...style,
+        }}>{children}</div>
+      );
+    }
+
+    function Avatar({ initials, size = 38, color = C.navyLight }) {
+      return (
+        <div style={{
+          width: size, height: size, borderRadius: "50%",
+          background: color, color: C.white,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: size * 0.36, fontWeight: 700, flexShrink: 0,
+          fontFamily: "'DM Mono', monospace",
+        }}>{initials}</div>
+      );
+    }
+
+    function ProgressBar({ value, max = 100, color = C.navyLight }) {
+      return (
+        <div style={{ background: C.surface, borderRadius: 6, height: 7, overflow: "hidden" }}>
+          <div style={{
+            width: `${(value / max) * 100}%`, background: color,
+            height: "100%", borderRadius: 6, transition: "width 0.6s ease",
+          }} />
+        </div>
+      );
+    }
+
+    /* ── LOGIN ─────────────────────────────────────────────── */
+
+    function LoginScreen({ onLogin }) {
+      const [step, setStep] = useState("idle"); // idle | scanning | done
+      const [rut, setRut] = useState("");
+
+      function startScan() {
+        if (step === "scanning") return;
+        setStep("scanning");
+        setTimeout(() => setStep("done"), 2200);
+        setTimeout(() => onLogin(), 3000);
+      }
+
+      const btnBg    = step === "done" ? C.success : C.accent;
+      const btnColor = step === "done" ? C.white   : C.navy;
+      const btnLabel = step === "done" ? "✓ Identidad verificada"
+                     : step === "scanning" ? "Escaneando…"
+                     : "🪟 Ingresar con Windows Hello";
+      const faceEmoji = step === "done" ? "✅" : step === "scanning" ? "👁️" : "😊";
+
+      return (
+        <div style={{
+          minHeight: "100vh",
+          background: `linear-gradient(145deg, ${C.navy} 0%, ${C.navyMid} 55%, ${C.navyLight} 100%)`,
+          display: "flex", flexDirection: "column",
+          alignItems: "center", justifyContent: "center", padding: 24,
+        }}>
+          {/* Logo lockup */}
+          <div style={{ marginBottom: 36, textAlign: "center" }}>
+            <div style={{
+              display: "inline-flex", alignItems: "center", gap: 12,
+              background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)",
+              borderRadius: 16, padding: "12px 24px", marginBottom: 16,
+            }}>
+              <div style={{
+                width: 40, height: 40, background: C.accent, borderRadius: 8,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 22, fontWeight: 900, color: C.navy,
+              }}>D</div>
+              <div>
+                <div style={{ color: C.white, fontWeight: 700, fontSize: 20, letterSpacing: -0.5 }}>Duoc UC</div>
+                <div style={{ color: "rgba(255,255,255,0.5)", fontSize: 11, letterSpacing: 1.5, textTransform: "uppercase" }}>Portal Unificado</div>
+              </div>
+            </div>
+            <h1 style={{ color: C.white, fontSize: 28, fontWeight: 700, letterSpacing: -0.8 }}>Bienvenido/a</h1>
+            <p style={{ color: "rgba(255,255,255,0.55)", marginTop: 6, fontSize: 14 }}>Tu plataforma académica integrada</p>
+          </div>
+
+          {/* Card */}
+          <div style={{
+            width: "100%", maxWidth: 400,
+            background: "rgba(255,255,255,0.07)",
+            backdropFilter: "blur(16px)",
+            border: "1px solid rgba(255,255,255,0.12)",
+            borderRadius: 22, padding: 32,
+          }}>
+            {/* Windows Hello section */}
+            <div style={{ marginBottom: 24 }}>
+              <div style={{ textAlign: "center", marginBottom: 20 }}>
+                <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: 1.5, textTransform: "uppercase", color: "rgba(255,255,255,0.4)", marginBottom: 8 }}>
+                  Acceso Recomendado
+                </div>
+                <div style={{ color: C.accent, fontWeight: 700, fontSize: 15 }}>Windows Hello</div>
+              </div>
+
+              {/* Face ring */}
+              <div style={{ display: "flex", justifyContent: "center", marginBottom: 20 }}>
+                <div style={{ position: "relative", width: 100, height: 100 }}>
+                  <div style={{
+                    width: 100, height: 100, borderRadius: "50%",
+                    border: `3px solid ${step === "scanning" ? C.accent : "rgba(255,255,255,0.2)"}`,
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    transition: "border-color 0.3s",
+                    fontSize: 44,
+                  }}>{faceEmoji}</div>
+                  {step === "scanning" && (
+                    <div style={{
+                      position: "absolute", top: -4, left: -4, right: -4, bottom: -4,
+                      borderRadius: "50%",
+                      border: `2px solid ${C.accent}`,
+                      borderTopColor: "transparent",
+                      animation: "spin 1s linear infinite",
+                    }} />
+                  )}
+                </div>
+              </div>
+
+              <button
+                onClick={startScan}
+                disabled={step === "scanning"}
+                style={{
+                  width: "100%", padding: "14px 20px",
+                  background: btnBg, color: btnColor,
+                  border: "none", borderRadius: 12,
+                  fontWeight: 700, fontSize: 15, cursor: step === "scanning" ? "wait" : "pointer",
+                  transition: "all 0.2s", letterSpacing: -0.3,
+                }}
+              >{btnLabel}</button>
+              <p style={{ textAlign: "center", color: "rgba(255,255,255,0.4)", fontSize: 11, marginTop: 8 }}>
+                Reconocimiento facial / huella digital
+              </p>
+            </div>
+
+            {/* Divider */}
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
+              <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.1)" }} />
+              <span style={{ color: "rgba(255,255,255,0.3)", fontSize: 12 }}>o continúa con</span>
+              <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.1)" }} />
+            </div>
+
+            {/* RUT */}
+            <div style={{ marginBottom: 12 }}>
+              <input
+                value={rut}
+                onChange={e => setRut(e.target.value)}
+                placeholder="RUT (ej: 12.345.678-9)"
+                style={{
+                  width: "100%", padding: "12px 16px", borderRadius: 10,
+                  background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)",
+                  color: C.white, fontSize: 14, outline: "none",
+                }}
+              />
+            </div>
+            <button onClick={onLogin} style={{
+              width: "100%", padding: "12px 20px",
+              background: "rgba(255,255,255,0.1)", color: C.white,
+              border: "1px solid rgba(255,255,255,0.2)", borderRadius: 10,
+              fontWeight: 600, fontSize: 14, cursor: "pointer",
+            }}>Ingresar con RUT</button>
+
+            <p style={{ textAlign: "center", color: "rgba(255,255,255,0.25)", fontSize: 11, marginTop: 16 }}>
+              ¿Problemas de acceso? Contacta soporte@duoc.cl
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    /* ── TOP BAR ───────────────────────────────────────────── */
+
+    function TopBar({ screen }) {
+      const titles = {
+        dashboard: "Mi Duoc",
+        vivo:      "Servicios Duoc",
+        ava:       "Académico AVA",
+        chat:      "Chat Global",
+      };
+      return (
+        <header style={{
+          position: "sticky", top: 0, zIndex: 50,
+          background: C.white, borderBottom: `1px solid ${C.border}`,
+          display: "flex", alignItems: "center", padding: "12px 16px", gap: 12,
+        }}>
+          <div style={{
+            width: 32, height: 32, background: C.accent, borderRadius: 7,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontWeight: 900, fontSize: 16, color: C.navy,
+          }}>D</div>
+          <h1 style={{ flex: 1, fontSize: 17, fontWeight: 700, color: C.navy, letterSpacing: -0.4 }}>
+            {titles[screen]}
+          </h1>
+          <Avatar initials="MA" size={32} />
+        </header>
+      );
+    }
+
+    /* ── BOTTOM NAV ────────────────────────────────────────── */
+
+    function BottomNav({ active, onChange }) {
+      const items = [
+        { id: "dashboard", icon: "🏠", label: "Inicio" },
+        { id: "vivo",      icon: "⚙️", label: "Servicios" },
+        { id: "ava",       icon: "📚", label: "Académico" },
+        { id: "chat",      icon: "💬", label: "Chat" },
+      ];
+      return (
+        <nav style={{
+          position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 100,
+          background: C.white, borderTop: `1px solid ${C.border}`,
+          display: "flex", padding: "8px 0 env(safe-area-inset-bottom, 12px)",
+        }}>
+          {items.map(item => (
+            <button
+              key={item.id}
+              onClick={() => onChange(item.id)}
+              style={{
+                flex: 1, display: "flex", flexDirection: "column",
+                alignItems: "center", gap: 3, background: "none",
+                border: "none", cursor: "pointer", padding: "4px 0",
+              }}
+            >
+              <span style={{
+                fontSize: 22,
+                filter: active === item.id ? "none" : "grayscale(1) opacity(0.4)",
+                transition: "filter 0.15s",
+              }}>{item.icon}</span>
+              <span style={{
+                fontSize: 10, fontWeight: 600, letterSpacing: 0.3,
+                color: active === item.id ? C.navyLight : C.textMut,
+              }}>{item.label}</span>
+              {active === item.id && (
+                <div style={{ width: 20, height: 2, background: C.navyLight, borderRadius: 2 }} />
+              )}
+            </button>
+          ))}
+        </nav>
+      );
+    }
+
+    /* ── DASHBOARD ─────────────────────────────────────────── */
+
+    const NOTIFICATIONS = [
+      { id:1, type:"danger",  icon:"⚠️", title:"Entrega pendiente mañana",   desc:"Diseño UX — Caso de Uso v2 · AVA",          time:"hace 1h",  badge:"Urgente"   },
+      { id:2, type:"warning", icon:"📋", title:"Asistencia al límite",        desc:"Desarrollo Web — 73% de asistencia",          time:"hoy",      badge:"Atención"  },
+      { id:3, type:"info",    icon:"💬", title:"Respuesta en Chat Global",    desc:"Prof. Rivera respondió tu duda",              time:"hace 3h",  badge:"Nuevo"     },
+      { id:4, type:"success", icon:"✅", title:"Nota publicada",              desc:"Evaluación Parcial 2 — Nota: 6.1",            time:"ayer",     badge:"AVA"       },
+    ];
+
+    const TASKS = [
+      { id:1, subject:"Diseño UX",            task:"Caso de Uso v2 — Entrega",        due:"Mañana 23:59",    priority:"high", source:"AVA"       },
+      { id:2, subject:"Desarrollo Web",        task:"Taller práctico #4",              due:"Viernes 18:00",   priority:"mid",  source:"AVA"       },
+      { id:3, subject:"Gestión de Proyectos",  task:"Quiz online Módulo 3",            due:"Sábado 20:00",    priority:"low",  source:"AVA"       },
+      { id:4, subject:"Taller Integrado",      task:"Asistir — Sede Santiago Centro",  due:"Jueves 19:00",    priority:"mid",  source:"Vivo Duoc" },
+    ];
+
+    function Dashboard({ onNavigate }) {
+      return (
+        <div style={{ padding: "16px 16px 90px" }} className="screen-enter">
+
+          {/* Welcome banner */}
+          <div style={{
+            background: `linear-gradient(120deg, ${C.navy} 0%, ${C.navyLight} 100%)`,
+            borderRadius: 16, padding: "18px 20px", marginBottom: 20,
+            display: "flex", justifyContent: "space-between", alignItems: "center",
+          }}>
+            <div>
+              <p style={{ color: "rgba(255,255,255,0.55)", fontSize: 12, letterSpacing: 0.5 }}>Buenos días</p>
+              <h2 style={{ color: C.white, marginTop: 2, marginBottom: 4, fontSize: 20, fontWeight: 700, letterSpacing: -0.5 }}>
+                María Alejandra 👋
+              </h2>
+              <p style={{ color: "rgba(255,255,255,0.5)", fontSize: 12 }}>Vespertino · Sede Santiago Centro</p>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <div style={{ color: C.accent, fontWeight: 700, fontSize: 22, fontFamily: "'DM Mono', monospace" }}>3°</div>
+              <div style={{ color: "rgba(255,255,255,0.5)", fontSize: 11 }}>semestre</div>
+            </div>
+          </div>
+
+          {/* Stats */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10, marginBottom: 20 }}>
+            {[
+              { label:"Asignaturas", value:"4",  icon:"📖" },
+              { label:"Pendientes",  value:"3",  icon:"📌" },
+              { label:"Promedio",    value:"5.8",icon:"⭐" },
+            ].map(s => (
+              <div key={s.label} style={{
+                background: C.white, border: `1px solid ${C.border}`,
+                borderRadius: 12, padding: "12px 10px", textAlign: "center",
+              }}>
+                <div style={{ fontSize: 20, marginBottom: 4 }}>{s.icon}</div>
+                <div style={{ fontWeight: 700, fontSize: 20, color: C.navy, lineHeight: 1 }}>{s.value}</div>
+                <div style={{ fontSize: 10, color: C.textMut, marginTop: 2 }}>{s.label}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Notifications */}
+          <section style={{ marginBottom: 20 }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
+              <h3 style={{ fontSize:14, fontWeight:700, color:C.navy, letterSpacing:-0.3 }}>🔔 Notificaciones</h3>
+              <span style={{ fontSize:11, color:C.textMut }}>Ver todas</span>
+            </div>
+            <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+              {NOTIFICATIONS.map(n => (
+                <Card key={n.id} style={{ padding:"12px 14px" }}>
+                  <div style={{ display:"flex", gap:10, alignItems:"flex-start" }}>
+                    <span style={{ fontSize:20, flexShrink:0, marginTop:1 }}>{n.icon}</span>
+                    <div style={{ flex:1, minWidth:0 }}>
+                      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:2 }}>
+                        <span style={{ fontSize:13, fontWeight:600, color:C.navy }}>{n.title}</span>
+                        <Badge color={n.type}>{n.badge}</Badge>
+                      </div>
+                      <p style={{ fontSize:11, color:C.textSec, marginTop:2 }}>{n.desc}</p>
+                      <p style={{ fontSize:10, color:C.textMut, marginTop:3 }}>{n.time}</p>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </section>
+
+          {/* Tasks */}
+          <section>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
+              <h3 style={{ fontSize:14, fontWeight:700, color:C.navy, letterSpacing:-0.3 }}>📌 Tareas Pendientes</h3>
+              <span style={{ fontSize:11, color:C.textMut }}>AVA + Vivo Duoc</span>
+            </div>
+            <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+              {TASKS.map(t => {
+                const borderCol = t.priority==="high" ? C.danger : t.priority==="mid" ? C.warning : C.success;
+                return (
+                  <Card key={t.id} style={{ padding:"12px 14px", borderLeft:`3px solid ${borderCol}` }}>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
+                      <div>
+                        <div style={{ fontSize:12, color:C.textMut, fontWeight:600, marginBottom:2 }}>
+                          {t.subject} · <span style={{ color:C.navyLight }}>{t.source}</span>
+                        </div>
+                        <div style={{ fontSize:13, fontWeight:600, color:C.navy }}>{t.task}</div>
+                      </div>
+                      <div style={{ textAlign:"right", flexShrink:0, marginLeft:8 }}>
+                        <div style={{ fontSize:10, fontWeight:700, color: t.priority==="high" ? C.danger : C.textMut }}>
+                          ⏰ {t.due}
+                        </div>
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Chat CTA */}
+          <button onClick={() => onNavigate("chat")} style={{
+            width:"100%", marginTop:20,
+            background:`linear-gradient(90deg, ${C.navy}, ${C.navyLight})`,
+            color:C.white, border:"none", borderRadius:14,
+            padding:"14px 20px", fontWeight:700, fontSize:14, cursor:"pointer", letterSpacing:-0.3,
+            display:"flex", alignItems:"center", justifyContent:"center", gap:8,
+          }}>
+            <span style={{ fontSize:18 }}>💬</span> Abrir Chat Global con Profesores
+          </button>
+        </div>
+      );
+    }
+
+    /* ── VIVO DUOC ─────────────────────────────────────────── */
+
+    const VIVO_MODULES = [
+      { icon:"🎓", title:"Mis Cursos",          desc:"Accede a tus inscripciones activas",     color:"#1A4BA0" },
+      { icon:"📅", title:"Calendario",           desc:"Fechas importantes del semestre",        color:"#1A6E6E" },
+      { icon:"🏫", title:"Talleres",             desc:"Inscripción y asistencia a talleres",    color:"#4A2D8A" },
+      { icon:"🏅", title:"Beneficios JUNAEB",    desc:"Gestión de becas estudiantiles",         color:"#0F6E56" },
+      { icon:"📊", title:"Asistencia",           desc:"Revisa tu porcentaje de asistencia",     color:"#93380A" },
+      { icon:"📋", title:"Certificados",         desc:"Solicita certificados de estudio",       color:"#185FA5" },
+      { icon:"🏃", title:"Vida Estudiantil",     desc:"Actividades y deportes Duoc",            color:"#7D1C6D" },
+      { icon:"📞", title:"Soporte TI",           desc:"Asistencia técnica y accesos",           color:"#555555" },
+    ];
+
+    function VivoScreen() {
+      return (
+        <div style={{ padding:"16px 16px 90px" }} className="screen-enter">
+          <div style={{
+            background:"linear-gradient(120deg,#0F3460,#16213E)",
+            borderRadius:16, padding:"16px 20px", marginBottom:20,
+          }}>
+            <p style={{ color:"rgba(255,255,255,0.5)", fontSize:11, letterSpacing:1, textTransform:"uppercase" }}>Portal de Servicios</p>
+            <h2 style={{ color:C.white, marginTop:4, fontSize:18, fontWeight:700 }}>Vivo Duoc</h2>
+            <p style={{ color:"rgba(255,255,255,0.45)", marginTop:4, fontSize:11 }}>
+              Interfaz simplificada · Finanzas y Mi Sede gestionados centralmente
+            </p>
+          </div>
+
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+            {VIVO_MODULES.map(m => (
+              <Card key={m.title} style={{ padding:"16px 14px", cursor:"pointer" }}>
+                <div style={{
+                  width:40, height:40, borderRadius:10, marginBottom:10,
+                  background: m.color + "18",
+                  display:"flex", alignItems:"center", justifyContent:"center", fontSize:20,
+                }}>{m.icon}</div>
+                <div style={{ fontSize:13, fontWeight:700, color:C.navy, marginBottom:3 }}>{m.title}</div>
+                <div style={{ fontSize:11, color:C.textSec, lineHeight:1.4 }}>{m.desc}</div>
+              </Card>
+            ))}
+          </div>
+
+          <div style={{
+            marginTop:16, padding:"12px 14px",
+            background:C.surface, borderRadius:12,
+            border:`1px dashed ${C.border}`,
+            display:"flex", gap:10, alignItems:"center",
+          }}>
+            <span style={{ fontSize:18 }}>ℹ️</span>
+            <p style={{ fontSize:11, color:C.textSec, lineHeight:1.5 }}>
+              <strong>Finanzas</strong> y <strong>Mi Sede</strong> están disponibles en el portal institucional con tu cuenta Duoc UC.
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    /* ── AVA ───────────────────────────────────────────────── */
+
+    const COURSES = [
+      { name:"Diseño UX/UI",          code:"DIS3401", progress:68, grade:5.9, attendance:85, color:"#4A2D8A" },
+      { name:"Desarrollo Web",         code:"INF2305", progress:55, grade:4.8, attendance:73, color:"#0F6E56" },
+      { name:"Gestión de Proyectos",   code:"ADM2201", progress:80, grade:6.2, attendance:90, color:"#185FA5" },
+      { name:"Taller Integrado",       code:"TAL3101", progress:42, grade:5.5, attendance:88, color:"#93380A" },
+    ];
+
+    const SOLICITUDES = [
+      { id:"SOL-2024-0341", type:"Certificado de alumno regular",     status:"approved", date:"02/05/2025" },
+      { id:"SOL-2024-0289", type:"Convalidación asignatura electiva", status:"pending",  date:"15/04/2025" },
+      { id:"SOL-2024-0201", type:"Cambio de sección",                 status:"rejected", date:"10/03/2025" },
+    ];
+
+    function AVAScreen({ onChat }) {
+      const [tab, setTab] = useState("progreso");
+
+      return (
+        <div className="screen-enter">
+          {/* Sub-tabs */}
+          <div style={{ display:"flex", background:C.surface, borderBottom:`1px solid ${C.border}`, padding:"0 16px" }}>
+            {[
+              { id:"progreso",    label:"Progreso Académico" },
+              { id:"solicitudes", label:"Mis Solicitudes"    },
+            ].map(t => (
+              <button key={t.id} onClick={() => setTab(t.id)} style={{
+                flex:1, padding:"12px 8px", background:"none", border:"none",
+                borderBottom: tab===t.id ? `2px solid ${C.navyLight}` : "2px solid transparent",
+                color: tab===t.id ? C.navyLight : C.textMut,
+                fontWeight:700, fontSize:12, cursor:"pointer", transition:"all 0.15s",
+              }}>{t.label}</button>
+            ))}
+          </div>
+
+          <div style={{ padding:"16px 16px 90px" }}>
+            {tab === "progreso" ? (
+              <div>
+                {COURSES.map(c => (
+                  <Card key={c.code} style={{ marginBottom:10 }}>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:10 }}>
+                      <div>
+                        <div style={{ fontSize:13, fontWeight:700, color:C.navy }}>{c.name}</div>
+                        <div style={{ fontSize:11, color:C.textMut, fontFamily:"'DM Mono',monospace" }}>{c.code}</div>
+                      </div>
+                      <div style={{ textAlign:"right" }}>
+                        <div style={{
+                          fontSize:18, fontWeight:700, fontFamily:"'DM Mono',monospace",
+                          color: c.grade>=5.5 ? C.success : c.grade>=4 ? C.warning : C.danger,
+                        }}>{c.grade}</div>
+                        <div style={{ fontSize:9, color:C.textMut }}>promedio</div>
+                      </div>
+                    </div>
+                    <div style={{ marginBottom:8 }}>
+                      <div style={{ display:"flex", justifyContent:"space-between", marginBottom:4 }}>
+                        <span style={{ fontSize:10, color:C.textMut }}>Avance del curso</span>
+                        <span style={{ fontSize:10, color:C.textSec, fontWeight:700 }}>{c.progress}%</span>
+                      </div>
+                      <ProgressBar value={c.progress} color={c.color} />
+                    </div>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                      <div>
+                        <span style={{ fontSize:10, color:C.textMut }}>Asistencia: </span>
+                        <span style={{ fontSize:11, fontWeight:700, color: c.attendance>=80 ? C.success : C.warning }}>
+                          {c.attendance}%
+                        </span>
+                      </div>
+                      <Badge color={c.attendance>=80 ? "success" : "warning"}>
+                        {c.attendance>=80 ? "Al día" : "¡Atención!"}
+                      </Badge>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <div>
+                <div style={{ display:"flex", flexDirection:"column", gap:10, marginBottom:16 }}>
+                  {SOLICITUDES.map(s => {
+                    const statusLabel = s.status==="approved" ? "Aprobada" : s.status==="pending" ? "En revisión" : "Rechazada";
+                    const statusColor = s.status==="approved" ? "success" : s.status==="pending" ? "warning" : "danger";
+                    return (
+                      <Card key={s.id}>
+                        <div style={{ display:"flex", justifyContent:"space-between", marginBottom:6 }}>
+                          <span style={{ fontSize:11, fontFamily:"'DM Mono',monospace", color:C.textMut }}>{s.id}</span>
+                          <Badge color={statusColor}>{statusLabel}</Badge>
+                        </div>
+                        <div style={{ fontSize:13, fontWeight:600, color:C.navy, marginBottom:4 }}>{s.type}</div>
+                        <div style={{ fontSize:11, color:C.textMut }}>Enviada el {s.date}</div>
+                      </Card>
+                    );
+                  })}
+                </div>
+                <button style={{
+                  width:"100%", padding:"13px 20px", background:C.navyLight,
+                  color:C.white, border:"none", borderRadius:12,
+                  fontWeight:700, fontSize:13, cursor:"pointer",
+                }}>+ Nueva Solicitud</button>
+              </div>
+            )}
+
+            {/* Chat CTA */}
+            <button onClick={onChat} style={{
+              width:"100%", marginTop:12,
+              background:"none", border:`2px solid ${C.navyLight}`,
+              color:C.navyLight, borderRadius:12,
+              padding:"13px 20px", fontWeight:700, fontSize:13, cursor:"pointer",
+              display:"flex", alignItems:"center", justifyContent:"center", gap:8,
+            }}>
+              💬 Ir al Chat Global con Profesores
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    /* ── CHAT GLOBAL ───────────────────────────────────────── */
+
+    const CHAT_SEED = [
+      { id:1, from:"student", time:"Lunes 18:42",
+        text:"Hola, tengo una duda sobre el entregable de esta semana. ¿El prototipo de Figma debe incluir todas las pantallas o solo el flujo principal?" },
+      { id:2, from:"prof", name:"Prof. Rivera", time:"Lunes 19:05",
+        text:"Hola María! Solo el flujo principal: login → dashboard → detalle. Con eso es suficiente para la evaluación." },
+      { id:3, from:"system", time:"Lunes 19:06",
+        text:"✅ Tu consulta fue respondida y se ha archivado del chat." },
+      { id:4, from:"student", time:"Hoy 15:10",
+        text:"Profe, no me funciona el acceso a Blackboard desde la app. Adjunto captura. 📸" },
+      { id:5, from:"student", time:"Hoy 15:10",
+        text:"¿A qué correo reporto esto?" },
+    ];
+
+    function ChatScreen() {
+      const [messages, setMessages] = useState(CHAT_SEED);
+      const [input, setInput] = useState("");
+      const [showTip, setShowTip] = useState(false);
+      const endRef = useRef(null);
+
+      function scrollDown() {
+        setTimeout(() => endRef.current && endRef.current.scrollIntoView({ behavior:"smooth" }), 60);
+      }
+
+      function send() {
+        if (!input.trim()) return;
+        setMessages(m => [...m, { id: Date.now(), from:"student", time:"Ahora", text: input }]);
+        setInput("");
+        scrollDown();
+      }
+
+      function addAttachment(type) {
+        const txt = type==="photo" ? "📷 [Foto adjunta]" : "🖥️ [Captura de pantalla adjunta]";
+        setMessages(m => [...m, { id: Date.now(), from:"student", time:"Ahora", text: txt }]);
+        scrollDown();
+      }
+
+      return (
+        <div className="screen-enter" style={{ display:"flex", flexDirection:"column", height:"calc(100vh - 57px - 64px)" }}>
+
+          {/* Info banner */}
+          <div style={{
+            background:C.infoBg, borderBottom:`1px solid ${C.border}`,
+            padding:"10px 16px", display:"flex", alignItems:"flex-start", gap:8,
+          }}>
+            <span style={{ fontSize:16, flexShrink:0 }}>ℹ️</span>
+            <div>
+              <p style={{ fontSize:11, color:C.info, fontWeight:600 }}>Chat Global con Profesores</p>
+              <p style={{ fontSize:10, color:C.textSec, lineHeight:1.5, marginTop:2 }}>
+                Tus mensajes llegan a <strong>todos los profesores</strong> al instante y{" "}
+                <strong>desaparecen una vez respondidos</strong>.
+              </p>
+            </div>
+          </div>
+
+          {/* Messages */}
+          <div style={{ flex:1, overflowY:"auto", padding:"14px 16px", display:"flex", flexDirection:"column", gap:12 }}>
+            {messages.map(msg => (
+              <div key={msg.id}>
+                {msg.from === "system" ? (
+                  <div style={{ textAlign:"center" }}>
+                    <span style={{ fontSize:11, background:C.successBg, color:C.success, padding:"4px 14px", borderRadius:20, fontWeight:600 }}>
+                      {msg.text}
+                    </span>
+                  </div>
+                ) : msg.from === "prof" ? (
+                  <div style={{ display:"flex", gap:8, alignItems:"flex-end" }}>
+                    <Avatar initials="PR" size={30} color={C.navyMid} />
+                    <div style={{ maxWidth:"75%" }}>
+                      <div style={{ fontSize:10, color:C.textMut, marginBottom:3 }}>{msg.name} · {msg.time}</div>
+                      <div style={{
+                        background:C.navy, color:C.white,
+                        borderRadius:"4px 14px 14px 14px", padding:"9px 13px",
+                        fontSize:13, lineHeight:1.5,
+                      }}>{msg.text}</div>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display:"flex", justifyContent:"flex-end" }}>
+                    <div style={{ maxWidth:"78%" }}>
+                      <div style={{ fontSize:10, color:C.textMut, marginBottom:3, textAlign:"right" }}>Tú · {msg.time}</div>
+                      <div style={{
+                        background:C.navyLight, color:C.white,
+                        borderRadius:"14px 4px 14px 14px", padding:"9px 13px",
+                        fontSize:13, lineHeight:1.5,
+                      }}>{msg.text}</div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+            <div ref={endRef} />
+          </div>
+
+          {/* Attachment row */}
+          <div style={{ padding:"6px 16px 0", display:"flex", gap:8, background:C.white }}>
+            <button onClick={() => addAttachment("photo")} style={{
+              display:"flex", alignItems:"center", gap:4, background:C.surface,
+              border:`1px solid ${C.border}`, borderRadius:20,
+              padding:"5px 12px", fontSize:11, cursor:"pointer", color:C.textSec,
+            }}>📷 Foto</button>
+            <button onClick={() => addAttachment("screenshot")} style={{
+              display:"flex", alignItems:"center", gap:4, background:C.surface,
+              border:`1px solid ${C.border}`, borderRadius:20,
+              padding:"5px 12px", fontSize:11, cursor:"pointer", color:C.textSec,
+            }}>🖥️ Captura</button>
+            <div style={{ flex:1 }} />
+            <button onClick={() => setShowTip(v => !v)} style={{
+              background:"none", border:"none", fontSize:18, cursor:"pointer",
+            }} title="¿Cómo funciona?">❓</button>
+          </div>
+
+          {/* Tooltip */}
+          {showTip && (
+            <div style={{ margin:"0 16px 6px", background:C.warningBg, border:"1px solid #F5D495", borderRadius:10, padding:"10px 14px" }}>
+              <p style={{ fontSize:11, color:C.warning, lineHeight:1.6 }}>
+                💡 <strong>¿Cómo funciona el Chat Global?</strong> Tus mensajes son visibles para todos los profesores de tu carrera en tiempo real. Una vez que tu duda es respondida, el hilo se archiva automáticamente para mantener el canal limpio.
+              </p>
+            </div>
+          )}
+
+          {/* Input bar */}
+          <div style={{
+            padding:"10px 16px 14px", display:"flex", gap:8,
+            borderTop:`1px solid ${C.border}`, background:C.white,
+          }}>
+            <input
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && send()}
+              placeholder="Escribe tu consulta al profesor…"
+              style={{
+                flex:1, padding:"10px 14px", borderRadius:22,
+                border:`1px solid ${C.border}`, fontSize:13,
+                outline:"none", background:C.offWhite, color: C.textPri,
+              }}
+            />
+            <button onClick={send} style={{
+              width:40, height:40, borderRadius:"50%", background:C.navyLight,
+              border:"none", color:C.white, fontSize:18, cursor:"pointer",
+              display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0,
+            }}>➤</button>
+          </div>
+        </div>
+      );
+    }
+
+    /* ── APP ROOT ──────────────────────────────────────────── */
+
+    function App() {
+      const [loggedIn, setLoggedIn] = useState(false);
+      const [screen,   setScreen]   = useState("dashboard");
+
+      if (!loggedIn) {
+        return <LoginScreen onLogin={() => setLoggedIn(true)} />;
+      }
+
+      return (
+        <div style={{ minHeight:"100vh", background:C.offWhite }}>
+          <TopBar screen={screen} />
+          {screen === "dashboard" && <Dashboard onNavigate={setScreen} />}
+          {screen === "vivo"      && <VivoScreen />}
+          {screen === "ava"       && <AVAScreen onChat={() => setScreen("chat")} />}
+          {screen === "chat"      && <ChatScreen />}
+          <BottomNav active={screen} onChange={setScreen} />
+        </div>
+      );
+    }
+
+    /* ── MOUNT ─────────────────────────────────────────────── */
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
